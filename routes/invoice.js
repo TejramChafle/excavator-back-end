@@ -179,14 +179,19 @@ router.post('/', (req, resp, next) => {
 *     tags:
 *       - Invoice
 *     description: Updates a single invoice
-*     produces: application/json
+*     produces:
+*       - application/json
 *     parameters:
-*       name: invoice
-*       in: body
-*       description: Fields for the Invoice resource
-*       schema:
-*         type: array
-*         $ref: '#/definitions/Invoice'
+*       - name: id
+*         in: path
+*         description: Resource ID
+*         required: true
+*         type: string
+*       - name: invoice
+*         in: body
+*         description: Fields for the Invoice resource
+*         schema:
+*           $ref: '#/definitions/Invoice'
 *     responses:
 *       200:
 *         description: Successfully updated

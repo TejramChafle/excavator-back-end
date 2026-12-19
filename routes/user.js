@@ -108,14 +108,19 @@ router.get('/', auth, async (req, resp) => {
 *     tags:
 *       - Users
 *     description: Updates a single user
-*     produces: application/json
+*     produces:
+*       - application/json
 *     parameters:
-*       name: user
-*       in: body
-*       description: Fields for the Users resource
-*       schema:
-*         type: array
-*         $ref: '#/definitions/Users'
+*       - name: id
+*         in: path
+*         description: Resource ID
+*         required: true
+*         type: string
+*       - name: user
+*         in: body
+*         description: Fields for the Users resource
+*         schema:
+*           $ref: '#/definitions/Users'
 *     responses:
 *       200:
 *         description: Successfully updated

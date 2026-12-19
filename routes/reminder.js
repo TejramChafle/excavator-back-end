@@ -126,14 +126,19 @@ router.post('/', auth, (req, resp, next) => {
 *     tags:
 *       - Reminder
 *     description: Updates a single reminder
-*     produces: application/json
+*     produces:
+*       - application/json
 *     parameters:
-*       name: reminder
-*       in: body
-*       description: Fields for the Reminder resource
-*       schema:
-*         type: array
-*         $ref: '#/definitions/Reminder'
+*       - name: id
+*         in: path
+*         description: Resource ID
+*         required: true
+*         type: string
+*       - name: reminder
+*         in: body
+*         description: Fields for the Reminder resource
+*         schema:
+*           $ref: '#/definitions/Reminder'
 *     responses:
 *       200:
 *         description: Successfully updated

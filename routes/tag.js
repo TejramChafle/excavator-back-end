@@ -132,14 +132,19 @@ router.post('/', auth, (req, resp, next) => {
 *     tags:
 *       - Tag
 *     description: Updates a single tag
-*     produces: application/json
+*     produces:
+*       - application/json
 *     parameters:
-*       name: tag
-*       in: body
-*       description: Fields for the Tag resource
-*       schema:
-*         type: array
-*         $ref: '#/definitions/Tag'
+*       - name: id
+*         in: path
+*         description: Resource ID
+*         required: true
+*         type: string
+*       - name: tag
+*         in: body
+*         description: Fields for the Tag resource
+*         schema:
+*           $ref: '#/definitions/Tag'
 *     responses:
 *       200:
 *         description: Successfully updated

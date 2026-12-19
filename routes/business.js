@@ -112,14 +112,19 @@ router.get('/:id', auth, (req, resp) => {
 *     tags:
 *       - Business
 *     description: Updates a single business
-*     produces: application/json
+*     produces:
+*       - application/json
 *     parameters:
-*       name: business
-*       in: body
-*       description: Fields for the Business resource
-*       schema:
-*         type: array
-*         $ref: '#/definitions/Business'
+*       - name: id
+*         in: path
+*         description: Resource ID
+*         required: true
+*         type: string
+*       - name: business
+*         in: body
+*         description: Fields for the Business resource
+*         schema:
+*           $ref: '#/definitions/Business'
 *     responses:
 *       200:
 *         description: Successfully updated

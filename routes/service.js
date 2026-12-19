@@ -148,14 +148,19 @@ router.post('/', (req, resp, next) => {
 *     tags:
 *       - Service
 *     description: Updates a single service
-*     produces: application/json
+*     produces:
+*       - application/json
 *     parameters:
-*       name: service
-*       in: body
-*       description: Fields for the Service resource
-*       schema:
-*         type: array
-*         $ref: '#/definitions/Service'
+*       - name: id
+*         in: path
+*         description: Resource ID
+*         required: true
+*         type: string
+*       - name: service
+*         in: body
+*         description: Fields for the Service resource
+*         schema:
+*           $ref: '#/definitions/Service'
 *     responses:
 *       200:
 *         description: Successfully updated

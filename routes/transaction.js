@@ -151,14 +151,19 @@ router.post('/', (req, resp, next) => {
 *     tags:
 *       - Transaction
 *     description: Updates a single transaction
-*     produces: application/json
+*     produces:
+*       - application/json
 *     parameters:
-*       name: transaction
-*       in: body
-*       description: Fields for the Transaction resource
-*       schema:
-*         type: array
-*         $ref: '#/definitions/Transaction'
+*       - name: id
+*         in: path
+*         description: Resource ID
+*         required: true
+*         type: string
+*       - name: transaction
+*         in: body
+*         description: Fields for the Transaction resource
+*         schema:
+*           $ref: '#/definitions/Transaction'
 *     responses:
 *       200:
 *         description: Successfully updated

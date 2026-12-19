@@ -203,14 +203,19 @@ router.get('/:id', (req, resp, next) => {
 *     tags:
 *       - Purchases
 *     description: Updates a single purchase
-*     produces: application/json
+*     produces:
+*       - application/json
 *     parameters:
-*       name: purchase
-*       in: body
-*       description: Fields for the Purchases resource
-*       schema:
-*         type: array
-*         $ref: '#/definitions/Purchases'
+*       - name: id
+*         in: path
+*         description: Resource ID
+*         required: true
+*         type: string
+*       - name: purchase
+*         in: body
+*         description: Fields for the Purchases resource
+*         schema:
+*           $ref: '#/definitions/Purchases'
 *     responses:
 *       200:
 *         description: Successfully updated

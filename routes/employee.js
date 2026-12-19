@@ -196,14 +196,19 @@ router.post('/', (req, resp, next) => {
 *     tags:
 *       - Employee
 *     description: Updates a single employee
-*     produces: application/json
+*     produces:
+*       - application/json
 *     parameters:
-*       name: employee
-*       in: body
-*       description: Fields for the Employee resource
-*       schema:
-*         type: array
-*         $ref: '#/definitions/Employee'
+*       - name: id
+*         in: path
+*         description: Resource ID
+*         required: true
+*         type: string
+*       - name: employee
+*         in: body
+*         description: Fields for the Employee resource
+*         schema:
+*           $ref: '#/definitions/Employee'
 *     responses:
 *       200:
 *         description: Successfully updated

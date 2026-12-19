@@ -25,6 +25,12 @@ const _router = (app) => {
     app.use('/fuel', require('./routes/fuel'));
     app.use('/payment', require('./routes/salary'));
 
+    // serve swagger
+    app.get('/swagger.json', function (req, res) {
+        res.setHeader('Content-Type', 'application/json');
+        res.send(swaggerSpec);
+    });
+
     // catch 404 and forward to error handler
     app.use((req, res, next) => {
         next(createError(404));
@@ -40,12 +46,6 @@ const _router = (app) => {
         res.status(err.status || 500);
         // res.send(err.status); // deprecated
         res.sendStatus(err.status);
-    });
-
-    // serve swagger
-    app.get('/swagger.json', function (req, res) {
-        res.setHeader('Content-Type', 'application/json');
-        res.send(swaggerSpec);
     });
 }
 

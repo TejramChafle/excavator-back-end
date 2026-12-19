@@ -151,14 +151,19 @@ router.post('/', (req, resp, next) => {
 *     tags:
 *       - Customer
 *     description: Updates a single customer
-*     produces: application/json
+*     produces:
+*       - application/json
 *     parameters:
-*       name: customer
-*       in: body
-*       description: Fields for the Customer resource
-*       schema:
-*         type: array
-*         $ref: '#/definitions/Customer'
+*       - name: id
+*         in: path
+*         description: Resource ID
+*         required: true
+*         type: string
+*       - name: customer
+*         in: body
+*         description: Fields for the Customer resource
+*         schema:
+*           $ref: '#/definitions/Customer'
 *     responses:
 *       200:
 *         description: Successfully updated

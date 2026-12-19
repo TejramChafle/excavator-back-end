@@ -8,7 +8,7 @@ const router = express.Router();
  * @swagger
  * /petrol-pump:
  *   get:
- *     petrol-pump:
+ *     tags:
  *       - PetrolPump
  *     description: Returns all petrol-pump
  *     security:
@@ -47,7 +47,7 @@ router.get('/', auth, (req, resp) => {
  * @swagger
  * /petrol-pump/{id}:
  *   get:
- *     petrol-pump:
+ *     tags:
  *       - PetrolPump
  *     description: Returns a single petrol pump
  *     produces:
@@ -80,7 +80,7 @@ router.get('/:id', auth, (req, resp, next) => {
  * @swagger
  * /petrol-pump:
  *   post:
- *     petrol-pump:
+ *     tags:
  *       - PetrolPump
  *     description: Creates a new petrol pump
  *     produces:
@@ -124,17 +124,22 @@ router.post('/', auth, (req, resp, next) => {
 * @swagger
 * /petrol-pump/{id}:
 *   put:
-*     petrol-pump:
+*     tags:
 *       - PetrolPump
 *     description: Updates a single petrol pump
-*     produces: application/json
+*     produces:
+*       - application/json
 *     parameters:
-*       name: petrol pump
-*       in: body
-*       description: Fields for the PetrolPump resource
-*       schema:
-*         type: array
-*         $ref: '#/definitions/PetrolPump'
+*       - name: id
+*         in: path
+*         description: Resource ID
+*         required: true
+*         type: string
+*       - name: petrol pump
+*         in: body
+*         description: Fields for the PetrolPump resource
+*         schema:
+*           $ref: '#/definitions/PetrolPump'
 *     responses:
 *       200:
 *         description: Successfully updated
@@ -156,7 +161,7 @@ router.put('/:id', auth, (req, resp, next) => {
  * @swagger
  * /petrol-pump/{id}:
  *   delete:
- *     petrol-pump:
+ *     tags:
  *       - PetrolPump
  *     description: Deletes a single petrol pump
  *     produces:

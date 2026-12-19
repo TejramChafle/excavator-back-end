@@ -147,14 +147,19 @@ router.post('/', (req, resp, next) => {
 *     tags:
 *       - Vehicle
 *     description: Updates a single vehicle
-*     produces: application/json
+*     produces:
+*       - application/json
 *     parameters:
-*       name: vehicle
-*       in: body
-*       description: Fields for the Vehicle resource
-*       schema:
-*         type: array
-*         $ref: '#/definitions/Vehicle'
+*       - name: id
+*         in: path
+*         description: Resource ID
+*         required: true
+*         type: string
+*       - name: vehicle
+*         in: body
+*         description: Fields for the Vehicle resource
+*         schema:
+*           $ref: '#/definitions/Vehicle'
 *     responses:
 *       200:
 *         description: Successfully updated
