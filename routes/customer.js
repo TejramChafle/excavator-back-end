@@ -34,9 +34,9 @@ router.get('/', auth, (req, resp) => {
         page: parseInt(req.query.page),
         limit: parseInt(req.query.limit),
         populate: [
-            { path: 'createdBy', match: {} },
-            { path: 'updatedBy', match: {} },
-            { path: 'owner', match: {} }
+            { path: 'createdBy', match: { business: req.auth.businessId } },
+            { path: 'updatedBy', match: { business: req.auth.businessId } },
+            { path: 'owner', match: { business: req.auth.businessId } }
         ]
     }, (error, result) => {
         // 500 : Internal Sever Error. The request was not completed. The server met an unexpected condition.
@@ -70,7 +70,7 @@ router.get('/', auth, (req, resp) => {
 
 // GET SINGLE Customer BY ID
 router.get('/:id', auth, (req, resp, next) => {
-    Customer.findById(req.params.id).exec().then(customer => {
+    Customer.findOne({ _id: req.params.id, business: req.auth.businessId }).exec().then(customer => {
         return resp.status(200).json(customer);
     }).catch(error => {
         console.log('error : ', error);
@@ -170,7 +170,7 @@ router.post('/', (req, resp, next) => {
 */
 // UPDATE Customer
 router.put('/:id', auth, (req, resp, next) => {
-    Customer.findByIdAndUpdate(req.params.id, req.body).exec().then(customer => {
+    Customer.findOneAndUpdate({ _id: req.params.id, business: req.auth.businessId }, req.body).exec().then(customer => {
         return resp.status(200).json(customer);
     }).catch(error => {
         // 500 : Internal Sever Error. The request was not completed. The server met an unexpected condition.
@@ -202,7 +202,7 @@ router.put('/:id', auth, (req, resp, next) => {
  */
 // DELETE Customer (Hard delete. This will delete the entire customer detail. Only application admin should be allowed to perform this action )
 router.delete('/:id', auth, (req, resp, next) => {
-    Customer.findByIdAndRemove(req.params.id).exec().then(customer => {
+    Customer.findOneAndDelete({ _id: req.params.id, business: req.auth.businessId }).exec().then(customer => {
         return resp.status(200).json(customer);
     }).catch(error => {
         console.log('error : ', error);

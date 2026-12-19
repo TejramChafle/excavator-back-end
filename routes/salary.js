@@ -13,7 +13,7 @@ router.get('/', auth, (req, resp) => {
 
     let filter = {};
     filter.isActive = req.query.hasOwnProperty('active') ? req.query.active : true;
-    filter.business = req.query.businessId;
+    filter.business = req.auth.businessId;
     if (req.query.employee) filter.employee = req.query.employee;
     if (req.query.date) filter.date = req.query.date;
     if (req.query.amountPaid) filter.amountPaid = req.query.amountPaid;
@@ -26,7 +26,7 @@ router.get('/', auth, (req, resp) => {
             page: parseInt(req.query.page),
             limit: parseInt(req.query.limit),
             populate: [
-                { path: 'employee', match: {} }
+                { path: 'employee', match: { business: req.auth.businessId } }
             ]
         }, (error, result) => {
         // 500 : Internal Sever Error. The request was not completed. The server met an unexpected condition.
@@ -40,7 +40,7 @@ router.get('/', auth, (req, resp) => {
 
 // GET single salary details by _id
 router.get('/:id', auth, (req, resp) => {
-    Salary.findById(req.params.id).exec().then(salary => {
+    Salary.findOne({ _id: req.params.id, business: req.auth.businessId }).exec().then(salary => {
         return resp.status(200).json(salary);
     }).catch(error => {
         console.log('error : ', error);
@@ -55,8 +55,6 @@ router.get('/:id', auth, (req, resp) => {
 // SAVE salary
 router.post('/', auth, async (req, resp) => {
 
-    console.log(req.body);
-
     try {
 
         // Metadata for audit information
@@ -66,8 +64,6 @@ router.post('/', auth, async (req, resp) => {
             business: req.body.business
         };
         
-        console.log('Saving salary payment information', req.body);
-
         // Create a new transaction
         const salaryId = new mongoose.Types.ObjectId();
         const transactionData = new Transaction({
@@ -83,11 +79,8 @@ router.post('/', auth, async (req, resp) => {
             status: req.body.paymentStatus || 'PAID'
         });
         
-        console.log('transactionData ', transactionData);
-        
         const _transaction = new Transaction(transactionData);
         const savedTransaction = await _transaction.save();
-        console.log('Transaction saved', savedTransaction);
 
         const salaryData = {
             _id: salaryId,
@@ -106,10 +99,8 @@ router.post('/', auth, async (req, resp) => {
             paidDates: req.body.paidDates,
             totalPaidDays: req.body.totalPaidDays
         }
-        console.log('_salary input ', salaryData);
         const _salary = new Salary(salaryData);
         const savedSalary = await _salary.save();
-        console.log('Salary log saved: ', savedSalary);
 
         // response with saved information
         return resp.status(201).json({
@@ -117,7 +108,6 @@ router.post('/', auth, async (req, resp) => {
             result: savedSalary
         });
     } catch (error) {
-        console.log('error : ', error);
         // 500 : Internal Sever Error. The request was not completed. The server met an unexpected condition.
         return resp.status(500).json(error);
     }
@@ -126,10 +116,9 @@ router.post('/', auth, async (req, resp) => {
 
 // DELETE salary (Hard delete. This will delete the entire salary detail. Only application admin should be allowed to perform this action )
 router.delete('/:id', auth, (req, resp, next) => {
-    Salary.findByIdAndRemove(req.params.id).exec().then(salary => {
+    Salary.findOneAndDelete({ _id: req.params.id, business: req.auth.businessId }).exec().then(salary => {
         return resp.status(200).json(salary);
     }).catch(error => {
-        console.log('error : ', error);
         // 500 : Internal Sever Error. The request was not completed. The server met an unexpected condition.
         return resp.status(500).json({
             error: error
@@ -142,7 +131,6 @@ router.delete('/:id', auth, (req, resp, next) => {
 router.put('/:id', auth, async(req, resp, next) => {
 
     try {
-        console.log(req.body);
         const medadata = {
             updatedBy: req.body.updatedBy
         }
@@ -154,9 +142,11 @@ router.put('/:id', auth, async(req, resp, next) => {
             date: req.body.date
         };
         
-        console.log('transactionData ', transactionData);
-        const savedTransaction = await Transaction.findByIdAndUpdate(req.body.transaction, transactionData);
-        console.log('Transaction update result ', savedTransaction);
+        const savedTransaction = await Transaction.findOneAndUpdate(
+            { _id: req.body.transaction, business: req.auth.businessId },
+            transactionData
+        );
+        if (!savedTransaction) return resp.status(404).json({ message: 'Transaction not found.' });
 
         // Update salary record with incoming data
         const salaryData = {
@@ -172,9 +162,11 @@ router.put('/:id', auth, async(req, resp, next) => {
             remarks: req.body.remarks
         };
 
-        console.log('salaryData input ', salaryData);
-        const _updateResult = await Salary.findByIdAndUpdate(req.params.id, salaryData);
-        console.log('Updated result of employee salary payment', _updateResult);
+        const _updateResult = await Salary.findOneAndUpdate(
+            { _id: req.params.id, business: req.auth.businessId },
+            salaryData
+        );
+        if (!_updateResult) return resp.status(404).json({ message: 'Salary record not found.' });
         
         // Success response
         return resp.status(201).json({
@@ -182,7 +174,6 @@ router.put('/:id', auth, async(req, resp, next) => {
             result: _updateResult
         });
     } catch (error) {
-        console.log('fuels error : ', error);
         // 500 : Internal Sever Error. The request was not completed. The server met an unexpected condition.
         return resp.status(500).json({
             error: error
@@ -206,12 +197,17 @@ router.get('/calculate/:id', auth, async(req, resp) => {
      * */
     try {
         // Get the employee details for wage per day
-        const employeeData = await Employee.findById(req.params.id);
+        const employeeData = await Employee.findOne({
+            _id: req.params.id,
+            business: req.auth.businessId
+        });
         const previousPayment = await Salary.findOne({
-            employee: req.params.id
+            employee: req.params.id,
+            business: req.auth.businessId
         }).sort({ paidToDate: -1 });
         const attendenceFilter = {
             employee: req.params.id,
+            business: req.auth.businessId,
             // endDate: new Date()
             endDate: {
                 $lte: new Date().setHours(0,0,0,0)
@@ -262,8 +258,6 @@ router.get('/calculate/:id', auth, async(req, resp) => {
             unpaidDates,
             previousPayment
         };
-
-        console.log({ employeeData, previousPayment, attendenceFilter, attendanceData, calculatedPayment });
 
         // return success response
         return resp.status(200).json({

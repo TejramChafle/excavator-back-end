@@ -34,9 +34,8 @@ router.get('/', auth, (req, resp) => {
         page: parseInt(req.query.page),
         limit: parseInt(req.query.limit),
         populate: [
-            { path: 'createdBy', match: {} },
-            { path: 'updatedBy', match: {} },
-            { path: 'owner', match: {} }
+            { path: 'createdBy', match: { business: req.auth.businessId } },
+            { path: 'updatedBy', match: { business: req.auth.businessId } }
         ]
     }, (error, result) => {
         // 500 : Internal Sever Error. The request was not completed. The server met an unexpected condition.
@@ -70,7 +69,7 @@ router.get('/', auth, (req, resp) => {
 
 // GET SINGLE Transaction BY ID
 router.get('/:id', auth, (req, resp, next) => {
-    Transaction.findById(req.params.id).exec().then(transaction => {
+    Transaction.findOne({ _id: req.params.id, business: req.auth.businessId }).exec().then(transaction => {
         return resp.status(200).json(transaction);
     }).catch(error => {
         console.log('error : ', error);
@@ -170,7 +169,7 @@ router.post('/', (req, resp, next) => {
 */
 // UPDATE Transaction
 router.put('/:id', auth, (req, resp, next) => {
-    Transaction.findByIdAndUpdate(req.params.id, req.body).exec().then(transaction => {
+    Transaction.findOneAndUpdate({ _id: req.params.id, business: req.auth.businessId }, req.body).exec().then(transaction => {
         return resp.status(200).json(transaction);
     }).catch(error => {
         // 500 : Internal Sever Error. The request was not completed. The server met an unexpected condition.
@@ -202,7 +201,7 @@ router.put('/:id', auth, (req, resp, next) => {
  */
 // DELETE Transaction (Hard delete. This will delete the entire transaction detail. Only application admin should be allowed to perform this action )
 router.delete('/:id', auth, (req, resp, next) => {
-    Transaction.findByIdAndRemove(req.params.id).exec().then(transaction => {
+    Transaction.findOneAndDelete({ _id: req.params.id, business: req.auth.businessId }).exec().then(transaction => {
         return resp.status(200).json(transaction);
     }).catch(error => {
         console.log('error : ', error);

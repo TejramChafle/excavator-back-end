@@ -37,9 +37,8 @@ router.get('/', auth, (req, resp) => {
         page: parseInt(req.query.page),
         limit: parseInt(req.query.limit),
         populate: [
-            { path: 'createdBy', match: {} },
-            { path: 'updatedBy', match: {} },
-            { path: 'owner', match: {} }
+            { path: 'createdBy', match: { business: req.auth.businessId } },
+            { path: 'updatedBy', match: { business: req.auth.businessId } }
         ]
     }, (error, result) => {
         // 500 : Internal Sever Error. The request was not completed. The server met an unexpected condition.
@@ -52,7 +51,7 @@ router.get('/', auth, (req, resp) => {
 
 
 router.get('/attendance/:id', (req, resp, next) => {
-    Attendance.findById(req.params.id).exec().then(employee => {
+    Attendance.findOne({ _id: req.params.id, business: req.auth.businessId }).exec().then(employee => {
         return resp.status(200).json(employee);
     }).catch(error => {
         console.log('error : ', error);
@@ -65,7 +64,7 @@ router.get('/attendance/:id', (req, resp, next) => {
 
 router.get('/attendance', (req, resp, next) => {
     let filter = {};
-    filter.business = req.query.business;
+    filter.business = req.auth.businessId;
     if (req.query.employee) filter.employee = req.query.employee;
     if (req.query.startDate) filter.startDate = req.query.startDate;
     if (req.query.endDate) filter.endDate = req.query.endDate;
@@ -75,7 +74,7 @@ router.get('/attendance', (req, resp, next) => {
         page: parseInt(req.query.page),
         limit: parseInt(req.query.limit),
         populate: [
-            { path: 'employee', match: {} }
+            { path: 'employee', match: { business: req.auth.businessId } }
         ]
     }, (error, result) => {
         // 500 : Internal Sever Error. The request was not completed. The server met an unexpected condition.
@@ -109,7 +108,7 @@ router.get('/attendance', (req, resp, next) => {
 
 // GET SINGLE Employee BY ID
 router.get('/:id', auth, (req, resp, next) => {
-    Employee.findById(req.params.id).exec().then(employee => {
+    Employee.findOne({ _id: req.params.id, business: req.auth.businessId }).exec().then(employee => {
         return resp.status(200).json(employee);
     }).catch(error => {
         console.log('error : ', error);
@@ -148,6 +147,7 @@ router.post('/', (req, resp, next) => {
             firstName: req.body.firstName,
             lastName: req.body.lastName,
             phone: req.body.phone,
+            business: req.auth.businessId,
             active: true
         })
         .exec()
@@ -215,7 +215,7 @@ router.post('/', (req, resp, next) => {
 */
 // UPDATE Employee
 router.put('/:id', auth, (req, resp, next) => {
-    Employee.findByIdAndUpdate(req.params.id, req.body).exec().then(employee => {
+    Employee.findOneAndUpdate({ _id: req.params.id, business: req.auth.businessId }, req.body).exec().then(employee => {
         return resp.status(200).json(employee);
     }).catch(error => {
         // 500 : Internal Sever Error. The request was not completed. The server met an unexpected condition.
@@ -227,7 +227,7 @@ router.put('/:id', auth, (req, resp, next) => {
 
 // Delete attendance for the provided ID
 router.delete('/attendance/:id', auth, (req, resp, next) => {
-    Attendance.findByIdAndRemove(req.params.id).exec().then(attendance => {
+    Attendance.findOneAndDelete({ _id: req.params.id, business: req.auth.businessId }).exec().then(attendance => {
         return resp.status(200).json(attendance);
     }).catch(error => {
         console.log('error : ', error);
@@ -260,7 +260,7 @@ router.delete('/attendance/:id', auth, (req, resp, next) => {
  */
 // DELETE Employee (Hard delete. This will delete the entire employee detail. Only application admin should be allowed to perform this action )
 router.delete('/:id', auth, (req, resp, next) => {
-    Employee.findByIdAndRemove(req.params.id).exec().then(employee => {
+    Employee.findOneAndDelete({ _id: req.params.id, business: req.auth.businessId }).exec().then(employee => {
         return resp.status(200).json(employee);
     }).catch(error => {
         console.log('error : ', error);

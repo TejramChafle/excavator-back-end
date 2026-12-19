@@ -5,16 +5,23 @@ const bcrypt = require('bcrypt');
 const User = require('../models/User');
 const router = express.Router();
 const auth = require('../auth');
+const requireAdmin = require('../helper/require-admin');
 require('../helper/handler');
 require('../helper/mailer');
+router.use(requireAdmin);
 
 // USER SIGNUP
 router.post("/", auth, async (req, resp) => {
+    if (typeof req.body.password !== 'string' || req.body.password.length < 12) {
+        return resp.status(400).json({
+            message: 'Password must be at least 12 characters.'
+        });
+    }
+
     // console.log({req});
     // CHECK if the email & password matches with the password present in db
     User.findOne({ email: req.body.email, isActive: true }).populate('user').exec()
         .then(async (user) => {
-            console.log({user});
             // Throw error if user already exist with provided email address and active 
             if (user) {
                 throw ({
@@ -24,11 +31,10 @@ router.post("/", auth, async (req, resp) => {
             }
         })
         .then(async (error) => {
-            console.log('error=>', error);
             // Since the user doesn't exist, then save the detail
             try {
                 // if the provided token is valid, save user information and login user
-                const password = await bcrypt.hash(req.body.phone, 10);
+                const password = await bcrypt.hash(req.body.password, 12);
                 const _user = new User({
                     _id: new mongoose.Types.ObjectId(),
                     name: req.body.name,
@@ -47,20 +53,23 @@ router.post("/", auth, async (req, resp) => {
                         to: req.body.email,
                         subject: "Registration successful with Excavator Application",
                         text: "Hi " + req.body.name + ",\nYou have been registered on Excavator Application\n\n"
-                            + "Please find the authentication detail to login to Excavator Application:\n"
+                            + "You can now sign in to the Excavator Application with the credentials you created:\n"
                             + "URL: https://ng-excavator.web.app/\n"
                             + "Username: " + req.body.email + "\n"
-                            + "Password: " + req.body.password + "\n\n"
-                            + "If should you change your password, please use forgot password process using above mentioned email id used for username.\n"
                             + "For any queries, please feel free to write us. We would be happy to help you.\n"
                             + "Thank you.\n\nRegards, \nSupport Team\nExcavator Application\nhttps://ng-excavator.web.app/\n"
                     };
-                    console.log({mailDetails});
                     // Send registration successful mail
                     sendMail(mailDetails);
                     return resp.status(201).json({
                         message: 'User account created successfully.',
-                        user: registeredUser
+                        user: {
+                            id: registeredUser._id,
+                            name: registeredUser.name,
+                            email: registeredUser.email,
+                            role: registeredUser.role,
+                            designation: registeredUser.designation
+                        }
                     });
                 })
             } catch (error) {
@@ -68,10 +77,8 @@ router.post("/", auth, async (req, resp) => {
             }
         })
         .catch(error => {
-            console.log('SIGNUP_ERROR: ', error);
             resp.status(401).json({
-                message: 'User registration failed.',
-                error: error
+                message: 'User registration failed.'
             });
         });
 });
@@ -86,8 +93,8 @@ router.get('/', auth, async (req, resp) => {
     if (req.query.email) filter.email = new RegExp('.*' + req.query.email + '.*', 'i');
     if (req.query.role) filter.role = new RegExp('.*' + req.query.role + '.*', 'i');
     if (req.query.designation) filter.designation = new RegExp('.*' + req.query.designation + '.*', 'i');
-    console.log({filter, 'req.query': req.query});
     User.paginate(filter, {
+            select: '-password -otp -token',
             sort: { _id: req.query.sort_order },
             page: parseInt(req.query.page),
             limit: parseInt(req.query.limit)
@@ -127,15 +134,24 @@ router.get('/', auth, async (req, resp) => {
 */
 // UPDATE USER
 router.put('/:id', auth, async(req, resp, next) => {
-    console.log('req.body', req.body);
     // UPDATE user
-    await User.updateOne(
-        { _id: req.body._id },
-        {
-            ...req.body
-        }).then(user => {
-            return resp.status(200).json(user);
-        }).catch(error => { errorHandler(error, req, resp, next); })
+    const updates = {};
+    ['name', 'email', 'phone', 'role', 'designation', 'avatar', 'isActive'].forEach(field => {
+        if (Object.prototype.hasOwnProperty.call(req.body, field)) {
+            updates[field] = req.body[field];
+        }
+    });
+
+    try {
+        const user = await User.findOneAndUpdate(
+            { _id: req.params.id, business: req.auth.businessId },
+            { $set: updates },
+            { new: true, runValidators: true }
+        ).select('-password -otp -token').exec();
+        return resp.status(200).json(user);
+    } catch (error) {
+        return errorHandler(error, req, resp, next);
+    }
 });
 
 /**
@@ -159,7 +175,10 @@ router.put('/:id', auth, async(req, resp, next) => {
  */
 // DELETE USER (Hard delete. This will delete the entire user detail. Only application admin should be allowed to perform this action )
 router.delete('/:id', auth, (req, resp, next) => {
-    User.findByIdAndRemove(req.params.id).exec().then(user => {
+    User.findOneAndRemove({
+        _id: req.params.id,
+        business: req.auth.businessId
+    }).select('-password -otp -token').exec().then(user => {
         return resp.status(200).json(user);
     }).catch(error => {
         console.log('error : ', error);

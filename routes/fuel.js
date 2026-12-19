@@ -24,7 +24,7 @@ const router = express.Router();
 router.get('/', auth, (req, resp) => {
     let filter = {};
     filter.active = req.query.hasOwnProperty('active') ? req.query.active : true;
-    filter.business = req.query.businessId;
+    filter.business = req.auth.businessId;
     if (req.query.date) filter.date = req.query.date;
     if (req.query.fuel) filter.fuel = req.query.fuel;
     if (req.query.petrolPump) filter.petrolPump = req.query.petrolPump;
@@ -38,10 +38,10 @@ router.get('/', auth, (req, resp) => {
         limit: parseInt(req.query.limit),
         // populate: { path: 'transaction', match: { method: 'Google Pay' } }
         populate: [
-            { path: 'transaction', match: {} },
-            { path: 'petrolPump', match: {} },
-            { path: 'employee', match: {} },
-            { path: 'vehicle', match: {} }
+            { path: 'transaction', match: { business: req.auth.businessId } },
+            { path: 'petrolPump', match: { business: req.auth.businessId } },
+            { path: 'employee', match: { business: req.auth.businessId } },
+            { path: 'vehicle', match: { business: req.auth.businessId } }
         ]
     }, (error, result) => {
         // 500 : Internal Sever Error. The request was not completed. The server met an unexpected condition.
@@ -91,8 +91,6 @@ router.post('/', auth, async (req, resp) => {
             business: req.body.business
         };
         
-        console.log('Saving fuel log', req.body);
-
         // Create a new transaction
         const fuelId = new mongoose.Types.ObjectId();
         const transactionData = new Transaction({
@@ -108,11 +106,8 @@ router.post('/', auth, async (req, resp) => {
             status: req.body.paymentStatus || 'UNPAID'
         });
         
-        console.log('transactionData ', transactionData);
-        
         const _transaction = new Transaction(transactionData);
         const savedTransaction = await _transaction.save();
-        console.log('Transaction saved', savedTransaction);
 
         // Create a new fuel log
         const fuelData = {
@@ -130,10 +125,8 @@ router.post('/', auth, async (req, resp) => {
             invoiceId: req.body.invoiceId
         };
 
-        console.log('_fuel input ', fuelData);
         const _fuel = new Fuel(fuelData);
         const savedFuel = await _fuel.save();
-        console.log('Fuel log saved: ', savedFuel);
 
         // Success response
         return resp.status(201).json({
@@ -141,7 +134,6 @@ router.post('/', auth, async (req, resp) => {
             result: savedFuel
         });
     } catch (error) {
-        console.error('Error saving fuel log:', error);
         return resp.status(500).json({
             message: "An error occurred while saving fuel log",
             error: error
@@ -171,10 +163,9 @@ router.post('/', auth, async (req, resp) => {
  */
 // DELETE REVENUE (Hard delete. This will delete the entire fuel detail. Only application admin should be allowed to perform this action )
 router.delete('/:id', auth, (req, resp, next) => {
-    Fuel.findByIdAndRemove(req.params.id).exec().then(fuel => {
+    Fuel.findOneAndDelete({ _id: req.params.id, business: req.auth.businessId }).exec().then(fuel => {
         return resp.status(200).json(fuel);
     }).catch(error => {
-        console.log('error : ', error);
         // 500 : Internal Sever Error. The request was not completed. The server met an unexpected condition.
         return resp.status(500).json({
             error: error
@@ -184,7 +175,6 @@ router.delete('/:id', auth, (req, resp, next) => {
 
 // Update fuel
 router.put('/:id', auth, (req, resp, next) => {
-    console.log(req.body);
     const medadata = {
         updatedBy: req.body.updatedBy,
         business: req.body.business
@@ -194,9 +184,8 @@ router.put('/:id', auth, (req, resp, next) => {
         ...medadata,
         sourceId: req.body._id
     };
-    console.log('_transaction input ', _transaction);
-    Transaction.findByIdAndUpdate(_transaction._id, _transaction).exec().then(result => {
-        console.log('_transaction result', result);
+    Transaction.findOneAndUpdate({ _id: _transaction._id, business: req.auth.businessId }, _transaction).exec().then(result => {
+        if (!result) return resp.status(404).json({ message: 'Transaction not found.' });
         const _fuel = {
             _id: req.body._id,
             ...medadata,
@@ -211,22 +200,19 @@ router.put('/:id', auth, (req, resp, next) => {
             employee: req.body.employee,
             invoiceId: req.body.invoiceId
         };
-        console.log('_fuel input ', _fuel);
-        Fuel.findByIdAndUpdate(req.params.id, _fuel).exec().then(result => {
-            console.log('fuels result', result);
+        Fuel.findOneAndUpdate({ _id: req.params.id, business: req.auth.businessId }, _fuel).exec().then(result => {
+            if (!result) return resp.status(404).json({ message: 'Fuel record not found.' });
             return resp.status(201).json({
                 message: "Fuel information updated successfully",
                 result: result
             });
         }).catch(error => {
-            console.log('fuels error : ', error);
             // 500 : Internal Sever Error. The request was not completed. The server met an unexpected condition.
             return resp.status(500).json({
                 error: error
             });
         });
     }).catch(error => {
-        console.log('fuel error : ', error);
         // 500 : Internal Sever Error. The request was not completed. The server met an unexpected condition.
         return resp.status(500).json({
             error: error

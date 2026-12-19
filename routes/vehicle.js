@@ -31,7 +31,10 @@ router.get('/', auth, (req, resp) => {
             sort: { _id: req.query.sort_order },
             page: parseInt(req.query.page),
             limit: parseInt(req.query.limit),
-            populate: [{ path: 'createdBy', match: {} }, { path: 'updatedBy', match: {} }]
+            populate: [
+                { path: 'createdBy', match: { business: req.auth.businessId } },
+                { path: 'updatedBy', match: { business: req.auth.businessId } }
+            ]
         }, (error, result) => {
         // 500 : Internal Sever Error. The request was not completed. The server met an unexpected condition.
         if (error) return resp.status(500).json({
@@ -64,7 +67,7 @@ router.get('/', auth, (req, resp) => {
 
 // GET SINGLE Vehicle BY ID
 router.get('/:id', auth, (req, resp, next) => {
-    Vehicle.findById(req.params.id).exec().then(vehicle => {
+    Vehicle.findOne({ _id: req.params.id, business: req.auth.businessId }).exec().then(vehicle => {
         return resp.status(200).json(vehicle);
     }).catch(error => {
         console.log('error : ', error);
@@ -166,7 +169,7 @@ router.post('/', (req, resp, next) => {
 */
 // UPDATE Vehicle
 router.put('/:id', auth, (req, resp, next) => {
-    Vehicle.findByIdAndUpdate(req.params.id, req.body).exec().then(vehicle => {
+    Vehicle.findOneAndUpdate({ _id: req.params.id, business: req.auth.businessId }, req.body).exec().then(vehicle => {
         return resp.status(200).json(vehicle);
     }).catch(error => {
         // 500 : Internal Sever Error. The request was not completed. The server met an unexpected condition.
@@ -198,7 +201,7 @@ router.put('/:id', auth, (req, resp, next) => {
  */
 // DELETE Vehicle (Hard delete. This will delete the entire vehicle detail. Only application admin should be allowed to perform this action )
 router.delete('/:id', auth, (req, resp, next) => {
-    Vehicle.findByIdAndRemove(req.params.id).exec().then(vehicle => {
+    Vehicle.findOneAndDelete({ _id: req.params.id, business: req.auth.businessId }).exec().then(vehicle => {
         return resp.status(200).json(vehicle);
     }).catch(error => {
         console.log('error : ', error);

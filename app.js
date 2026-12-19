@@ -6,7 +6,6 @@ var cors = require('cors');
 var bodyParser = require('body-parser');
 // const router = require('./routes/router');
 const expressValidator = require('express-validator');
-var path = require('path');
 var dotenv = require('dotenv');
 dotenv.config();
 
@@ -24,11 +23,6 @@ app.use(logger('dev'));
 app.use(express.json());
 app.use(express.urlencoded({ extended: false }));
 
-console.log('__dirname', __dirname);
-
-app.use(express.static(path.join(__dirname, '')));
-app.use('/', express.static(path.join(__dirname, '')));
-// app.use(expressValidator());
 _router(app);
 
 module.exports = app;

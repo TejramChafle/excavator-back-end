@@ -31,7 +31,10 @@ router.get('/', auth, (req, resp) => {
             sort: { _id: req.query.sort_order },
             page: parseInt(req.query.page),
             limit: parseInt(req.query.limit),
-            populate: [{ path: 'createdBy', match: {} }, { path: 'updatedBy', match: {} }]
+            populate: [
+                { path: 'createdBy', match: { business: req.auth.businessId } },
+                { path: 'updatedBy', match: { business: req.auth.businessId } }
+            ]
         }, (error, result) => {
         // 500 : Internal Sever Error. The request was not completed. The server met an unexpected condition.
         if (error) return resp.status(500).json({
@@ -64,7 +67,7 @@ router.get('/', auth, (req, resp) => {
 
 // GET SINGLE SERVICE BY ID
 router.get('/:id', auth, (req, resp, next) => {
-    Service.findById(req.params.id).exec().then(service => {
+    Service.findOne({ _id: req.params.id, business: req.auth.businessId }).exec().then(service => {
         return resp.status(200).json(service);
     }).catch(error => {
         console.log('error : ', error);
@@ -167,7 +170,7 @@ router.post('/', (req, resp, next) => {
 */
 // UPDATE SERVICE
 router.put('/:id', auth, (req, resp, next) => {
-    Service.findByIdAndUpdate(req.params.id, req.body).exec().then(service => {
+    Service.findOneAndUpdate({ _id: req.params.id, business: req.auth.businessId }, req.body).exec().then(service => {
         return resp.status(200).json(service);
     }).catch(error => {
         // 500 : Internal Sever Error. The request was not completed. The server met an unexpected condition.
@@ -199,7 +202,7 @@ router.put('/:id', auth, (req, resp, next) => {
  */
 // DELETE SERVICE (Hard delete. This will delete the entire service detail. Only application admin should be allowed to perform this action )
 router.delete('/:id', auth, (req, resp, next) => {
-    Service.findByIdAndRemove(req.params.id).exec().then(service => {
+    Service.findOneAndDelete({ _id: req.params.id, business: req.auth.businessId }).exec().then(service => {
         return resp.status(200).json(service);
     }).catch(error => {
         console.log('error : ', error);

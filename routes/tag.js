@@ -32,7 +32,10 @@ router.get('/', auth, (req, resp) => {
         sort: { _id: req.query.sortOrder },
         page: parseInt(req.query.page),
         limit: parseInt(req.query.limit),
-        populate: [{ path: 'createdBy', match: {} }, { path: 'updatedBy', match: {} }]
+        populate: [
+            { path: 'createdBy', match: { business: req.auth.businessId } },
+            { path: 'updatedBy', match: { business: req.auth.businessId } }
+        ]
  }, (error, result) => {
         // 500 : Internal Sever Error. The request was not completed. The server met an unexpected condition.
         if (error) return resp.status(500).json({
@@ -65,7 +68,7 @@ router.get('/', auth, (req, resp) => {
 
 // GET SINGLE TASK BY ID
 router.get('/:id', auth, (req, resp, next) => {
-    Tag.findById(req.params.id).exec().then(tag => {
+    Tag.findOne({ _id: req.params.id, business: req.auth.businessId }).exec().then(tag => {
         return resp.status(200).json(tag);
     }).catch(error => {
         console.log('error : ', error);
@@ -151,7 +154,7 @@ router.post('/', auth, (req, resp, next) => {
 */
 // UPDATE TASK
 router.put('/:id', auth, (req, resp, next) => {
-    Tag.findByIdAndUpdate(req.params.id, req.body).exec().then(tag => {
+    Tag.findOneAndUpdate({ _id: req.params.id, business: req.auth.businessId }, req.body).exec().then(tag => {
         return resp.status(200).json(tag);
     }).catch(error => {
         // 500 : Internal Sever Error. The request was not completed. The server met an unexpected condition.
@@ -183,7 +186,7 @@ router.put('/:id', auth, (req, resp, next) => {
  */
 // DELETE TASK (Hard delete. This will delete the entire tag detail. Only application admin should be allowed to perform this action )
 router.delete('/:id', auth, (req, resp, next) => {
-    Tag.findByIdAndRemove(req.params.id).exec().then(tag => {
+    Tag.findOneAndDelete({ _id: req.params.id, business: req.auth.businessId }).exec().then(tag => {
         return resp.status(200).json(tag);
     }).catch(error => {
         console.log('error : ', error);

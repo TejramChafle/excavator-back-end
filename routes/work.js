@@ -21,7 +21,10 @@ var Work     = require('../models/Work');
 // GET works WITH filter, sorting & pagination
 router.get('/', auth, (req, resp) => {
     let filter = {};
-    let populateArr = [{ path: 'customer', match: {} }, { path: 'service', match: {} }];
+    let populateArr = [
+        { path: 'customer', match: { business: req.auth.businessId } },
+        { path: 'service', match: { business: req.auth.businessId } }
+    ];
     filter.active = req.query.hasOwnProperty('active') ? req.query.active : true;
     if (req.query.site) filter.site = new RegExp('.*' + req.query.site + '.*', 'i');
     if (req.query.customer) filter.customer = req.query.customer;
@@ -33,7 +36,8 @@ router.get('/', auth, (req, resp) => {
         populateArr.push({
             path: 'invoiceId',
             match: {
-                invoiceNumber: req.query.invoiceNumber
+                invoiceNumber: req.query.invoiceNumber,
+                business: req.auth.businessId
             }
         })
     };
@@ -87,7 +91,7 @@ router.get('/', auth, (req, resp) => {
 
 // GET SINGLE Work BY ID
 router.get('/:id', auth, (req, resp, next) => {
-    Work.findById(req.params.id).exec().then(work => {
+    Work.findOne({ _id: req.params.id, business: req.auth.businessId }).exec().then(work => {
         return resp.status(200).json(work);
     }).catch(error => {
         console.log('error : ', error);
@@ -170,7 +174,7 @@ router.post('/', (req, resp, next) => {
 */
 // UPDATE Work
 router.put('/:id', auth, (req, resp, next) => {
-    Work.findByIdAndUpdate(req.params.id, req.body).exec().then(work => {
+    Work.findOneAndUpdate({ _id: req.params.id, business: req.auth.businessId }, req.body).exec().then(work => {
         return resp.status(200).json(work);
     }).catch(error => {
         // 500 : Internal Sever Error. The request was not completed. The server met an unexpected condition.
@@ -202,7 +206,7 @@ router.put('/:id', auth, (req, resp, next) => {
  */
 // DELETE Work (Hard delete. This will delete the entire work detail. Only application admin should be allowed to perform this action )
 router.delete('/:id', auth, (req, resp, next) => {
-    Work.findByIdAndRemove(req.params.id).exec().then(work => {
+    Work.findOneAndDelete({ _id: req.params.id, business: req.auth.businessId }).exec().then(work => {
         return resp.status(200).json(work);
     }).catch(error => {
         console.log('error : ', error);

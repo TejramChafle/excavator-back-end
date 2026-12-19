@@ -91,7 +91,6 @@ router.get('/:id', auth, (req, resp, next) => {
  */
 // SAVE REMINDER
 router.post('/', auth, (req, resp, next) => {
-    console.log(req.body);
     const reminder = new Reminder({
         _id: new mongoose.Types.ObjectId(),
         type: req.body.type,

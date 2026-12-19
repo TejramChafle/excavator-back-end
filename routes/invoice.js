@@ -5,6 +5,7 @@ const router      = express.Router();
 const Invoice     = require('../models/Invoice');
 const Transaction = require('../models/Transaction');
 const Work  = require('../models/Work');
+const Customer = require('../models/Customer');
 
 /**
  * @swagger
@@ -37,8 +38,8 @@ router.get('/', auth, (req, resp) => {
             page: parseInt(req.query.page),
             limit: parseInt(req.query.limit),
             populate: [
-                { path: 'updatedBy', match: {} },
-                { path: 'invoiceTo', match: {} }
+                { path: 'updatedBy', match: { business: req.auth.businessId } },
+                { path: 'invoiceTo', match: { business: req.auth.businessId } }
             ]
         }, (error, result) => {
         // 500 : Internal Sever Error. The request was not completed. The server met an unexpected condition.
@@ -72,12 +73,13 @@ router.get('/', auth, (req, resp) => {
 
 // GET SINGLE Invoice BY ID
 router.get('/:id', auth, (req, resp, next) => {
-    Invoice.findById(req.params.id)
-    .populate('transaction')
-    .populate('invoiceTo')
-    .populate({path: 'works', populate: {
+    Invoice.findOne({ _id: req.params.id, business: req.auth.businessId })
+    .populate({ path: 'transaction', match: { business: req.auth.businessId } })
+    .populate({ path: 'invoiceTo', match: { business: req.auth.businessId } })
+    .populate({ path: 'works', match: { business: req.auth.businessId }, populate: {
         path: 'service',
-        model: 'Service'
+        model: 'Service',
+        match: { business: req.auth.businessId }
     }})
     .exec().then(invoice => {
         return resp.status(200).json(invoice);
@@ -112,7 +114,25 @@ router.get('/:id', auth, (req, resp, next) => {
  *         description: Invoice created successfully
  */
 // SAVE Invoice
-router.post('/', (req, resp, next) => {
+router.post('/', async (req, resp, next) => {
+    if (!Array.isArray(req.body.works) || !mongoose.Types.ObjectId.isValid(req.body.invoiceTo) ||
+        req.body.works.some(id => !mongoose.Types.ObjectId.isValid(id))) {
+        return resp.status(400).json({ message: 'Valid customer and work IDs are required.' });
+    }
+
+    try {
+        const workIds = [...new Set(req.body.works.map(id => id.toString()))];
+        const [customer, works] = await Promise.all([
+            Customer.findOne({ _id: req.body.invoiceTo, business: req.auth.businessId }).select('_id').lean().exec(),
+            Work.find({ _id: { $in: workIds }, business: req.auth.businessId }).select('_id').lean().exec()
+        ]);
+        if (!customer || works.length !== workIds.length) {
+            return resp.status(404).json({ message: 'Customer or work not found.' });
+        }
+    } catch (error) {
+        return next(error);
+    }
+
     // console.log('REQUEST: ', req);
     if (req.body._id === null) {
         delete req.body._id;
@@ -197,15 +217,45 @@ router.post('/', (req, resp, next) => {
 *         description: Successfully updated
 */
 // UPDATE Invoice
-router.put('/:id', auth, (req, resp, next) => {
-    Invoice.findByIdAndUpdate(req.params.id, req.body).exec().then(invoice => {
+router.put('/:id', auth, async (req, resp, next) => {
+    try {
+        const current = await Invoice.findOne({
+            _id: req.params.id,
+            business: req.auth.businessId
+        }).select('invoiceTo works').lean().exec();
+        if (!current) return resp.status(404).json({ message: 'Invoice not found.' });
+
+        const customerId = req.body.invoiceTo || current.invoiceTo;
+        const workIds = req.body.works || current.works;
+        if (!mongoose.Types.ObjectId.isValid(customerId) ||
+            !Array.isArray(workIds) ||
+            workIds.some(id => !mongoose.Types.ObjectId.isValid(id))) {
+            return resp.status(400).json({ message: 'Valid customer and work IDs are required.' });
+        }
+
+        const uniqueWorkIds = [...new Set(workIds.map(id => id.toString()))];
+        const [customer, works] = await Promise.all([
+            Customer.findOne({ _id: customerId, business: req.auth.businessId }).select('_id').lean().exec(),
+            Work.find({ _id: { $in: uniqueWorkIds }, business: req.auth.businessId }).select('_id').lean().exec()
+        ]);
+        if (!customer || works.length !== uniqueWorkIds.length) {
+            return resp.status(404).json({ message: 'Customer or work not found.' });
+        }
+
+        const updates = { ...req.body };
+        delete updates._id;
+        delete updates.business;
+        delete updates.transaction;
+        delete updates.createdBy;
+
+        const invoice = await Invoice.findOneAndUpdate(
+            { _id: req.params.id, business: req.auth.businessId },
+            updates
+        ).exec();
         return resp.status(200).json(invoice);
-    }).catch(error => {
-        // 500 : Internal Sever Error. The request was not completed. The server met an unexpected condition.
-        return resp.status(500).json({
-            error: error
-        });
-    });
+    } catch (error) {
+        return next(error);
+    }
 });
 
 
@@ -230,7 +280,7 @@ router.put('/:id', auth, (req, resp, next) => {
  */
 // DELETE Invoice (Hard delete. This will delete the entire invoice detail. Only application admin should be allowed to perform this action )
 router.delete('/:id', auth, (req, resp, next) => {
-    Invoice.findByIdAndRemove(req.params.id).exec().then(invoice => {
+    Invoice.findOneAndDelete({ _id: req.params.id, business: req.auth.businessId }).exec().then(invoice => {
         return resp.status(200).json(invoice);
     }).catch(error => {
         console.log('error : ', error);
@@ -243,7 +293,7 @@ router.delete('/:id', auth, (req, resp, next) => {
 
 function updateWorksWithInvoiceIds(invoice) {
     Work.updateMany(
-        { _id: { $in: invoice.works } },
+        { _id: { $in: invoice.works }, business: invoice.business },
         { $set: { invoiceId: invoice._id, invoiceNumber: invoice.invoiceNumber } },
         { "multi": true }
     ).then((res) => {

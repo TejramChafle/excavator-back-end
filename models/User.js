@@ -29,7 +29,8 @@ const UserSchema = mongoose.Schema({
     },
     password: {
         type: String,
-        required: true
+        required: true,
+        select: false
     },
     phone: {
         type: String,
@@ -39,11 +40,13 @@ const UserSchema = mongoose.Schema({
     },
     otp: {
         type: String,
-        required: false
+        required: false,
+        select: false
     },
     token: {
         type: String,
-        required: false
+        required: false,
+        select: false
     },
     // soft delete flag
     isActive: {

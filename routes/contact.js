@@ -48,7 +48,7 @@ router.get('/', auth, (req, resp) => {
 
 // GET SINGLE CONTACT BY ID
 router.get('/:id', auth, (req, resp) => {
-    Contact.findById(req.params.id).exec().then(contact => {
+    Contact.findOne({ _id: req.params.id, business: req.auth.businessId }).exec().then(contact => {
         return resp.status(200).json(contact);
     }).catch(error => {
         console.log('error : ', error);
@@ -75,7 +75,6 @@ router.post('/', auth, (req, resp) => {
                 });
             } else {
                 // Since the contact doesn't exist, then save the detail
-                console.log(req.body);
                 let contact = new Contact(req.body);
                 contact._id = new mongoose.Types.ObjectId();
 
@@ -102,7 +101,7 @@ router.post('/', auth, (req, resp) => {
 
 // UPDATE CONTACT
 router.put('/:id', auth, (req, resp) => {
-    Contact.findByIdAndUpdate(req.params.id, req.body).exec().then(contact => {
+    Contact.findOneAndUpdate({ _id: req.params.id, business: req.auth.businessId }, req.body).exec().then(contact => {
         return resp.status(200).json(contact);
     }).catch(error => {
         // 500 : Internal Sever Error. The request was not completed. The server met an unexpected condition.
@@ -114,7 +113,7 @@ router.put('/:id', auth, (req, resp) => {
 
 // DELETE CONTACT (Hard delete. This will delete the entire contact detail. Only application admin should be allowed to perform this action )
 router.delete('/:id', auth, (req, resp) => {
-    Contact.findByIdAndRemove(req.params.id).exec().then(contact => {
+    Contact.findOneAndDelete({ _id: req.params.id, business: req.auth.businessId }).exec().then(contact => {
         return resp.status(200).json(contact);
     }).catch(error => {
         console.log('error : ', error);

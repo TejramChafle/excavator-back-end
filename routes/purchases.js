@@ -165,7 +165,6 @@ router.get('/:id', (req, resp, next) => {
 // SAVE PURCHASE
  router.post('/', auth, async (req, resp, next) => {
     // Need add to expenditure first expenditure
-    console.log(req.body);
     const items = req.body.items;
     delete req.body.items;
     const medadata = {
