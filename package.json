@@ -1,7 +1,7 @@
 {
-      "name": "personal-manager-services",
-      "version": "1.0.0",
-      "description": "personal-manager-services is backend restful APIs for Personal Manager application developed in Angular",
+      "name": "excavator-admin-api",
+      "version": "2.0.0",
+      "description": "excavator-admin-api is backend restful APIs for excavator admin application",
       "main": "app.js",
       "scripts": {
             "start": "node ./bin/www",
@@ -9,6 +9,7 @@
       },
       "author": "Tejram Chafle",
       "license": "ISC",
+      "private": true,
       "dependencies": {
             "bcrypt": "^5.0.0",
             "cors": "^2.8.5",

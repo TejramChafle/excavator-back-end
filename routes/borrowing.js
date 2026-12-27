@@ -3,6 +3,7 @@ const mongoose = require('mongoose');
 const Borrowing = require('../models/Borrowing');
 const Transaction = require('../models/Transaction');
 const auth = require('../auth');
+const requireAdmin = require('../helper/require-admin');
 const router = express.Router();
 
 /**
@@ -142,7 +143,7 @@ router.post('/', auth, (req, resp, next) => {
  *         description: Successfully deleted
  */
 // DELETE EXPENDITURE (Hard delete. This will delete the entire borrowing detail. Only application admin should be allowed to perform this action )
-router.delete('/:id', auth, (req, resp, next) => {
+router.delete('/:id', auth, requireAdmin, (req, resp, next) => {
     Borrowing.findOneAndDelete({ _id: req.params.id, business: req.auth.businessId }).exec().then(borrowing => {
         return resp.status(200).json(borrowing);
     }).catch(error => {

@@ -3,6 +3,7 @@ const mongoose = require('mongoose');
 const Expenditure = require('../models/Expenditure');
 const Transaction = require('../models/Transaction');
 const auth = require('../auth');
+const requireAdmin = require('../helper/require-admin');
 const router = express.Router();
 
 /**
@@ -136,7 +137,7 @@ router.post('/', auth, (req, resp, next) => {
  *         description: Successfully deleted
  */
 // DELETE EXPENDITURE (Hard delete. This will delete the entire expenditure detail. Only application admin should be allowed to perform this action )
-router.delete('/:id', auth, (req, resp, next) => {
+router.delete('/:id', auth, requireAdmin, (req, resp, next) => {
     Expenditure.findOneAndDelete({ _id: req.params.id, business: req.auth.businessId }).exec().then(expenditure => {
         return resp.status(200).json(expenditure);
     }).catch(error => {

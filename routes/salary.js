@@ -2,6 +2,7 @@ const express = require('express');
 const mongoose = require('mongoose');
 const Salary = require('../models/Salary');
 const auth = require('../auth');
+const requireAdmin = require('../helper/require-admin');
 var router = express.Router();
 const Attendance = require('../models/Attendance');
 const Employee = require('../models/Employee');
@@ -115,7 +116,7 @@ router.post('/', auth, async (req, resp) => {
 
 
 // DELETE salary (Hard delete. This will delete the entire salary detail. Only application admin should be allowed to perform this action )
-router.delete('/:id', auth, (req, resp, next) => {
+router.delete('/:id', auth, requireAdmin, (req, resp, next) => {
     Salary.findOneAndDelete({ _id: req.params.id, business: req.auth.businessId }).exec().then(salary => {
         return resp.status(200).json(salary);
     }).catch(error => {

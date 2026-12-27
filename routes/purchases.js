@@ -3,9 +3,85 @@ const mongoose = require('mongoose');
 const Purchases = require('../models/Purchases');
 const Expenditures = require('../models/Expenditure');
 const Payments = require('../models/Payment');
+const Transactions = require('../models/Transaction');
+const Employees = require('../models/Employee');
+const Users = require('../models/User');
 const auth = require('../auth');
+const requireAdmin = require('../helper/require-admin');
 const router = express.Router();
-const handler = require('../helper/handler');
+
+const getReferenceId = value => value && typeof value === 'object' && value._id
+    ? value._id
+    : value;
+
+const findBusinessUser = async (userId, businessId) => {
+    if (!mongoose.Types.ObjectId.isValid(userId)) {
+        return null;
+    }
+
+    return Users.findOne({ _id: userId, business: businessId })
+        .select('_id')
+        .lean()
+        .exec();
+};
+
+const hideForeignPayment = purchase => {
+    const expenditure = purchase && purchase.expenditure;
+    if (expenditure && expenditure.payment && !expenditure.payment.createdBy) {
+        expenditure.payment = null;
+    }
+};
+
+const getBusinessExpenditureIds = async (businessId, filters = {}) => {
+    const expenditures = await Expenditures.find({
+        ...filters,
+        business: businessId
+    }).select('_id').lean().exec();
+
+    return expenditures.map(expenditure => expenditure._id);
+};
+
+const findPurchaseForBusiness = async (purchaseId, businessId) => {
+    if (!mongoose.Types.ObjectId.isValid(purchaseId)) {
+        return null;
+    }
+
+    const purchase = await Purchases.findById(purchaseId)
+        .select('_id expenditure')
+        .lean()
+        .exec();
+    if (!purchase) {
+        return null;
+    }
+
+    const expenditure = await Expenditures.findOne({
+        _id: purchase.expenditure,
+        business: businessId
+    }).select('_id').lean().exec();
+
+    return expenditure ? { purchase, expenditure } : null;
+};
+
+const validateBusinessReference = async (Model, value, businessId) => {
+    const id = getReferenceId(value);
+    if (!mongoose.Types.ObjectId.isValid(id)) {
+        return null;
+    }
+
+    return Model.findOne({ _id: id, business: businessId })
+        .select('_id')
+        .lean()
+        .exec();
+};
+
+const paginatePurchases = (filter, options) => new Promise((resolve, reject) => {
+    Purchases.paginate(filter, options, (error, result) => {
+        if (error) {
+            return reject(error);
+        }
+        return resolve(result);
+    });
+});
 
 /**
  * @swagger
@@ -23,41 +99,53 @@ const handler = require('../helper/handler');
  *         description: An array of purchases
  */
 // GET PURCHASES (Only active) WITH filter & pagination
-router.get('/', auth, (req, resp) => {
-    console.log('req.query', req.query);
-    let filter = {};
-    let expenditurefilter = {};
-    filter.isActive = req.query.isActive || true;
-    // if (req.query.place) filter.place = new RegExp('.*' + req.query.place + '.*', 'i');
-    // if (req.query.date) filter.date = new Date(req.query.date);
-    if (req.query.createdBy) filter.createdBy = req.query.createdBy;
-    
-    if (req.query.purpose) expenditurefilter.purpose = req.query.purpose;
-    if (req.query.place) expenditurefilter.place = new RegExp('.*' + req.query.place + '.*', 'i');
-    if (req.query.amount) expenditurefilter.amount = req.query.amount;
-    if (req.query.date) expenditurefilter.date = new Date(req.query.date);
+router.get('/', auth, async (req, resp, next) => {
+    try {
+        const expenditureFilter = {};
+        if (req.query.purpose) expenditureFilter.purpose = req.query.purpose;
+        if (req.query.place) expenditureFilter.place = new RegExp('.*' + req.query.place + '.*', 'i');
+        if (req.query.date) expenditureFilter.date = new Date(req.query.date);
 
-    if (Object.values(expenditurefilter).length) {
-        filter.expenditure = { $exists: true, $ne: null};
-    }
+        const expenditureIds = await getBusinessExpenditureIds(req.auth.businessId, expenditureFilter);
+        const filter = {
+            expenditure: { $in: expenditureIds },
+            isActive: req.query.isActive === undefined ? true : req.query.isActive === 'true'
+        };
 
-    console.log('expenditurefilter', expenditurefilter, "Object.values(expenditurefilter)", Object.values(expenditurefilter));
-    Purchases.paginate(filter,{
-        sort: { createdDate: req.query.sortOrder },
-        page: parseInt(req.query.page),
-        limit: parseInt(req.query.limit),
-        populate: ({ path: 'expenditure', model: 'Expenditures', match: { ...expenditurefilter }, populate: { path: 'payment', model: 'Payments'} })
-    },(error, result) => {
-        // console.log('result', result);
-        result.docs = result.docs.filter((doc) => doc.expenditure);
-        // 500 : Internal Sever Error. The request was not completed. The server met an unexpected condition.
-        if (error) {
-            return resp.status(500).json({
-                error: error
-            });
+        if (req.query.createdBy) {
+            const creator = await findBusinessUser(req.query.createdBy, req.auth.businessId);
+            if (!creator) {
+                return resp.sendStatus(404);
+            }
+            filter.createdBy = creator._id;
         }
+
+        const result = await paginatePurchases(filter, {
+            sort: { createdDate: req.query.sortOrder },
+            page: parseInt(req.query.page, 10),
+            limit: parseInt(req.query.limit, 10),
+            populate: {
+                path: 'expenditure',
+                model: 'Expenditures',
+                match: { business: req.auth.businessId, ...expenditureFilter },
+                populate: {
+                    path: 'payment',
+                    model: 'Payments',
+                    populate: {
+                        path: 'createdBy',
+                        model: 'User',
+                        match: { business: req.auth.businessId },
+                        select: '_id'
+                    }
+                }
+            }
+        });
+        result.docs = result.docs.filter(doc => doc.expenditure);
+        result.docs.forEach(hideForeignPayment);
         return resp.status(200).json(result);
-    });
+    } catch (error) {
+        return next(error);
+    }
 });
 
 
@@ -65,46 +153,40 @@ router.get('/', auth, (req, resp) => {
 
 
 // GET items from PURCHASES for the specified purpose (Only active) WITH filter & pagination
-router.get('/browse', (req, resp) => {
-    console.log('req.query from browse', req.query);
-    let filter = {};
-    // filter.isActive = req.query.isActive || true;
+router.get('/browse', auth, async (req, resp, next) => {
+    try {
+        const expenditureFilter = {};
+        if (req.query.purpose) expenditureFilter.purpose = req.query.purpose;
+        if (req.query.place) expenditureFilter.place = req.query.place;
 
-    if (req.query.createdBy) filter.createdBy = req.query.createdBy;
-    if (req.query.purpose) filter.purpose = req.query.purpose;
-    if (req.query.place) filter.place = req.query.place;
-
-    console.log('filter', filter);
-
-    if (Object.values(filter).length) {
-        filter.expenditure = { $exists: true, $ne: null};
-    }
-
-    Purchases.paginate({ createdBy: filter.createdBy },{
-        sort: { createdDate: req.query.sortOrder },
-        page: parseInt(req.query.page),
-        limit: parseInt(req.query.limit),
-        populate: ({ path: 'expenditure', model: 'Expenditures', match: { purpose: filter.purpose }})
-    },(error, result) => {
-        console.log('result', result);
-        let items = [];
-        // filter the record for which the expentiture present
-        result.docs = result.docs.filter(item => item.expenditure);
-        console.log('result.docs', result.docs);
-        result.docs.forEach((doc) => {
-            console.log('Items: ', doc.items.map((item) => item.name));
-            items = Array.from(new Set(items.concat(doc.items.map((item) => item.name))));
-        });
-        // Reset docs
-        result.docs = items;
-        // 500 : Internal Sever Error. The request was not completed. The server met an unexpected condition.
-        if (error) {
-            return resp.status(500).json({
-                error: error
-            });
+        const expenditureIds = await getBusinessExpenditureIds(req.auth.businessId, expenditureFilter);
+        const filter = { expenditure: { $in: expenditureIds } };
+        if (req.query.createdBy) {
+            const creator = await findBusinessUser(req.query.createdBy, req.auth.businessId);
+            if (!creator) {
+                return resp.sendStatus(404);
+            }
+            filter.createdBy = creator._id;
         }
+
+        const result = await paginatePurchases(filter, {
+            sort: { createdDate: req.query.sortOrder },
+            page: parseInt(req.query.page, 10),
+            limit: parseInt(req.query.limit, 10),
+            populate: {
+                path: 'expenditure',
+                model: 'Expenditures',
+                match: { business: req.auth.businessId, ...expenditureFilter }
+            }
+        });
+        const items = result.docs
+            .filter(item => item.expenditure && Array.isArray(item.items))
+            .flatMap(item => item.items.map(entry => entry && entry.name).filter(Boolean));
+        result.docs = Array.from(new Set(items));
         return resp.status(200).json(result);
-    });
+    } catch (error) {
+        return next(error);
+    }
 });
 
 
@@ -129,16 +211,37 @@ router.get('/browse', (req, resp) => {
  */
 
 // GET SINGLE PURCHASE BY ID
-router.get('/:id', (req, resp, next) => {
-    Purchases.findById(req.params.id).populate({ path: 'expenditure', populate: { path: 'payment', model: 'Payments'} }).exec().then(purchase => {
+router.get('/:id', auth, async (req, resp, next) => {
+    try {
+        const scope = await findPurchaseForBusiness(req.params.id, req.auth.businessId);
+        if (!scope) {
+            return resp.sendStatus(404);
+        }
+
+        const purchase = await Purchases.findById(scope.purchase._id)
+            .populate({
+                path: 'expenditure',
+                match: { business: req.auth.businessId },
+                populate: {
+                    path: 'payment',
+                    model: 'Payments',
+                    populate: {
+                        path: 'createdBy',
+                        model: 'User',
+                        match: { business: req.auth.businessId },
+                        select: '_id'
+                    }
+                }
+            })
+            .exec();
+        if (!purchase || !purchase.expenditure) {
+            return resp.sendStatus(404);
+        }
+        hideForeignPayment(purchase);
         return resp.status(200).json(purchase);
-    }).catch(error => {
-        console.log('error : ', error);
-        // 204 : No content. There is no content to send for this request, but the headers may be useful.
-        return resp.status(204).json({
-            error: error
-        });
-    });
+    } catch (error) {
+        return next(error);
+    }
 });
 
 
@@ -163,36 +266,68 @@ router.get('/:id', (req, resp, next) => {
  *         description: Purchases created successfully
  */
 // SAVE PURCHASE
- router.post('/', auth, async (req, resp, next) => {
-    // Need add to expenditure first expenditure
-    const items = req.body.items;
-    delete req.body.items;
-    const medadata = {
-        createdBy: req.body.createdBy,
-        createdDate: new Date(),
-        updatedDate: new Date()
-    }
-    const expenditure = new Expenditures({
-        _id: new mongoose.Types.ObjectId(),
-        ...req.body
-    });
-    let savedExpenditure;
-    await expenditure.save().then(result => {
-        savedExpenditure = result; 
-    }).catch(error => { errorHandler(error, req, resp, next);});
-    
-    const purchase = new Purchases({
-        _id: new mongoose.Types.ObjectId(),
-        expenditure: savedExpenditure._id,
-        items,
-        ...medadata,
-    });
-    purchase.save().then(result => {
-        return resp.status(201).json({
-            message: req.body.purpose + " information saved successfully",
-            result: result
+router.post('/', auth, async (req, resp, next) => {
+    try {
+        const { items, date, place, purpose, description } = req.body;
+        const transactionId = getReferenceId(req.body.transaction);
+        if (!Array.isArray(items) || !mongoose.Types.ObjectId.isValid(transactionId)) {
+            return resp.status(400).json({ message: 'A valid transaction and purchase items are required.' });
+        }
+
+        const transaction = await validateBusinessReference(
+            Transactions,
+            transactionId,
+            req.auth.businessId
+        );
+        if (!transaction) {
+            return resp.sendStatus(404);
+        }
+
+        let employeeId;
+        if (req.body.employee) {
+            employeeId = getReferenceId(req.body.employee);
+            const employee = await validateBusinessReference(
+                Employees,
+                employeeId,
+                req.auth.businessId
+            );
+            if (!employee) {
+                return resp.sendStatus(404);
+            }
+            employeeId = employee._id;
+        }
+
+        const now = new Date();
+        const expenditure = new Expenditures({
+            _id: new mongoose.Types.ObjectId(),
+            date,
+            place,
+            purpose,
+            description,
+            employee: employeeId,
+            transaction: transaction._id,
+            business: req.auth.businessId,
+            createdBy: req.auth.userId,
+            updatedBy: req.auth.userId
         });
-    }).catch(error => { errorHandler(error, req, resp, next);});
+        await expenditure.save();
+
+        const purchase = new Purchases({
+            _id: new mongoose.Types.ObjectId(),
+            expenditure: expenditure._id,
+            items,
+            createdBy: req.auth.userId,
+            createdDate: now,
+            updatedDate: now
+        });
+        const result = await purchase.save();
+        return resp.status(201).json({
+            message: purpose + ' information saved successfully',
+            result
+        });
+    } catch (error) {
+        return next(error);
+    }
 });
 
 /**
@@ -220,55 +355,125 @@ router.get('/:id', (req, resp, next) => {
 *         description: Successfully updated
 */
 // UPDATE PURCHASE
-router.put('/:id', auth, async(req, resp, next) => {
-    // console.log('req.body', req.body);
-    let paymentInfo;
-    // If payment information already exists, then skip payment update
-    if (req.body.payment && req.body.payment._id) {
-        paymentInfo = req.body.payment;
-        delete req.body.payment;
-    } else if (req.body.payment && !req.body.payment._id) {
-          // SAVE PAYMENT if not available
-        const payment = new Payments({
-            _id: new mongoose.Types.ObjectId(),
-            ...req.body.payment,
-            createdDate: req.body.updatedDate,
-            createdBy: req.body.createdBy
+router.put('/:id', auth, async (req, resp, next) => {
+    try {
+        const scope = await findPurchaseForBusiness(req.params.id, req.auth.businessId);
+        if (!scope) {
+            return resp.sendStatus(404);
+        }
+
+        const expenditureInput = req.body.expenditure;
+        if (!expenditureInput || typeof expenditureInput !== 'object') {
+            return resp.status(400).json({ message: 'Expenditure details are required.' });
+        }
+        if (expenditureInput._id &&
+            String(getReferenceId(expenditureInput._id)) !== String(scope.purchase.expenditure)) {
+            return resp.sendStatus(404);
+        }
+
+        if (req.body.items !== undefined && !Array.isArray(req.body.items)) {
+            return resp.status(400).json({ message: 'Purchase items must be an array.' });
+        }
+
+        const expenditureUpdates = {};
+        ['date', 'place', 'purpose', 'description'].forEach(field => {
+            if (Object.prototype.hasOwnProperty.call(expenditureInput, field)) {
+                expenditureUpdates[field] = expenditureInput[field];
+            }
         });
-        await payment.save().then(result => {
-            paymentInfo = result;
-        }).catch(error => { errorHandler(error, req, resp, next);});
-    }
-    
-    let expenditureUpdateParams = {
-        updatedDate: req.body.updatedDate,
-        createdBy: req.body.createdBy,
-        ...req.body.expenditure
-    }
-    if (paymentInfo) {
-        expenditureUpdateParams.payment = paymentInfo._id;
-    }
 
-    // UPDATE Expenditure
-    await Expenditures.updateOne(
-        { _id: req.body.expenditure._id },
-        {
-            ...expenditureUpdateParams
-        }).then(expenditure => {
-            // return resp.status(200).json(expenditure);
-        }).catch(error => { errorHandler(error, req, resp, next); })
+        if (Object.prototype.hasOwnProperty.call(expenditureInput, 'transaction')) {
+            const transaction = await validateBusinessReference(
+                Transactions,
+                expenditureInput.transaction,
+                req.auth.businessId
+            );
+            if (!transaction) {
+                return resp.sendStatus(404);
+            }
+            expenditureUpdates.transaction = transaction._id;
+        }
 
-    // UPDATE purchase
-    await Purchases.updateOne(
-        { _id: req.body.id },
-        {
-            items: req.body.items,
-            expenditure: req.body.expenditure._id,
-            updatedBy: req.body.updatedBy,
-            updatedDate: req.body.updatedDate
-        }).then(purchase => {
-            return resp.status(200).json(purchase);
-        }).catch(error => { errorHandler(error, req, resp, next); })
+        if (Object.prototype.hasOwnProperty.call(expenditureInput, 'employee')) {
+            if (expenditureInput.employee === null) {
+                expenditureUpdates.employee = null;
+            } else {
+                const employee = await validateBusinessReference(
+                    Employees,
+                    expenditureInput.employee,
+                    req.auth.businessId
+                );
+                if (!employee) {
+                    return resp.sendStatus(404);
+                }
+                expenditureUpdates.employee = employee._id;
+            }
+        }
+
+        if (req.body.payment) {
+            const paymentInput = req.body.payment;
+            let paymentId;
+            if (paymentInput._id) {
+                const requestedPaymentId = getReferenceId(paymentInput._id);
+                if (!mongoose.Types.ObjectId.isValid(requestedPaymentId)) {
+                    return resp.status(400).json({ message: 'A valid payment ID is required.' });
+                }
+                const payment = await Payments.findById(requestedPaymentId)
+                    .select('createdBy')
+                    .lean()
+                    .exec();
+                if (!payment || !await findBusinessUser(payment.createdBy, req.auth.businessId)) {
+                    return resp.sendStatus(404);
+                }
+                paymentId = payment._id;
+            } else {
+                const now = new Date();
+                const payment = new Payments({
+                    _id: new mongoose.Types.ObjectId(),
+                    amount: paymentInput.amount,
+                    method: paymentInput.method,
+                    status: paymentInput.status,
+                    purpose: paymentInput.purpose,
+                    createdDate: now,
+                    updatedDate: now,
+                    createdBy: req.auth.userId
+                });
+                const savedPayment = await payment.save();
+                paymentId = savedPayment._id;
+            }
+            expenditureUpdates.payment = paymentId;
+        }
+
+        const updatedDate = new Date();
+        const expenditureResult = await Expenditures.updateOne(
+            { _id: scope.expenditure._id, business: req.auth.businessId },
+            {
+                $set: {
+                    ...expenditureUpdates,
+                    updatedDate,
+                    updatedBy: req.auth.userId
+                }
+            }
+        ).exec();
+        if (!expenditureResult.n) {
+            return resp.sendStatus(404);
+        }
+
+        const purchaseUpdates = { updatedDate };
+        if (req.body.items !== undefined) {
+            purchaseUpdates.items = req.body.items;
+        }
+        const purchaseResult = await Purchases.updateOne(
+            { _id: scope.purchase._id, expenditure: scope.expenditure._id },
+            { $set: purchaseUpdates }
+        ).exec();
+        if (!purchaseResult.n) {
+            return resp.sendStatus(404);
+        }
+        return resp.status(200).json(purchaseResult);
+    } catch (error) {
+        return next(error);
+    }
 });
 
 
@@ -292,16 +497,24 @@ router.put('/:id', auth, async(req, resp, next) => {
  *         description: Successfully deleted
  */
 // DELETE PURCHASE (Hard delete. This will delete the entire purchase detail. Only application admin should be allowed to perform this action )
-router.delete('/:id', auth, (req, resp, next) => {
-    Purchases.findByIdAndRemove(req.params.id).exec().then(purchase => {
-        return resp.status(200).json(purchase);
-    }).catch(error => {
-        console.log('error : ', error);
-        // 500 : Internal Sever Error. The request was not completed. The server met an unexpected condition.
-        return resp.status(500).json({
-            error: error
-        });
-    });
+router.delete('/:id', auth, requireAdmin, async (req, resp, next) => {
+    try {
+        const scope = await findPurchaseForBusiness(req.params.id, req.auth.businessId);
+        if (!scope) {
+            return resp.sendStatus(404);
+        }
+
+        const result = await Purchases.deleteOne({
+            _id: scope.purchase._id,
+            expenditure: scope.expenditure._id
+        }).exec();
+        if (!result.n) {
+            return resp.sendStatus(404);
+        }
+        return resp.status(200).json(result);
+    } catch (error) {
+        return next(error);
+    }
 });
 
 module.exports = router;

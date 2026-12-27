@@ -32,6 +32,11 @@ const ExpendituresSchema = new mongoose.Schema({
         ref: 'Transaction',
         required: true
     },
+    payment: {
+        type: mongoose.Schema.Types.ObjectId,
+        ref: 'Payments',
+        required: false
+    },
     // business id
     business: {
         type: mongoose.Schema.Types.ObjectId,

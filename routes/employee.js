@@ -1,9 +1,14 @@
 const express = require('express');
 const mongoose = require('mongoose');
 const auth = require('../auth');
+const requireAdmin = require('../helper/require-admin');
 const router = express.Router();
 const Employee = require('../models/Employee');
 const Attendance = require('../models/Attendance');
+
+const getEmployeeId = value => value && typeof value === 'object' && value._id
+    ? value._id
+    : value;
 /**
  * @swagger
  * /employee:
@@ -259,7 +264,7 @@ router.delete('/attendance/:id', auth, (req, resp, next) => {
  *         description: Successfully deleted
  */
 // DELETE Employee (Hard delete. This will delete the entire employee detail. Only application admin should be allowed to perform this action )
-router.delete('/:id', auth, (req, resp, next) => {
+router.delete('/:id', auth, requireAdmin, (req, resp, next) => {
     Employee.findOneAndDelete({ _id: req.params.id, business: req.auth.businessId }).exec().then(employee => {
         return resp.status(200).json(employee);
     }).catch(error => {
@@ -271,87 +276,120 @@ router.delete('/:id', auth, (req, resp, next) => {
     });
 });
 
-router.post('/attendance', (req, resp, next) => {
-    // check if the attendance is already marked for the provided date range
-    Attendance.find({
-        business: req.body.business,
-        employee: req.body.employee,
-        startDate: {
-            $gte: new Date(req.body.startDate).setHours(0,0,0,0)
-        },
-        endDate: {
-            $lte: new Date(req.body.endDate).setHours(0,0,0,0)
+router.post('/attendance', auth, async (req, resp, next) => {
+    try {
+        const employeeId = getEmployeeId(req.body.employee);
+        if (!mongoose.Types.ObjectId.isValid(employeeId)) {
+            return resp.status(400).json({ message: 'A valid employee is required.' });
         }
-    }).exec()
-        .then(attendance => {
-            console.log({ attendance });
-            // If the attendance for the date range already exists, then return error
-            if (attendance && attendance.length) {
-                const start = new Date(req.body.startDate).toDateString();
-                const end = new Date(req.body.endDate).toDateString();
-                let message;
-                if (start === end) {
-                    message = 'The attendance have been already marked for ' + start;
-                } else {
-                    message = 'The attendance have been already marked for employee from ' + start + ' to the ' + end
-                }
-                return resp.status(409).json({
-                    message
-                });
-            } else {
-                const _attendance = new Attendance({
-                    _id: new mongoose.Types.ObjectId(),
-                    ...req.body,
-                    startDate: new Date(req.body.startDate).setHours(0,0,0,0),
-                    endDate: new Date(req.body.endDate).setHours(0,0,0,0)
-                });
-                _attendance.save()
-                    .then(result => {
-                        console.log('_attendance result: ', result);
-                        return resp.status(201).json({
-                            message: "Employee attendace added successfully",
-                            result: result
-                        });
-                    })
-                    .catch(error => {
-                        console.log('error : ', error);
-                        // 500 : Internal Sever Error. The request was not completed. The server met an unexpected condition.
-                        return resp.status(500).json({
-                            error: error
-                        });
-                    });
-            }
+
+        const employee = await Employee.findOne({
+            _id: employeeId,
+            business: req.auth.businessId
+        }).select('_id').lean().exec();
+        if (!employee) {
+            return resp.sendStatus(404);
+        }
+
+        const startDate = new Date(req.body.startDate);
+        const endDate = new Date(req.body.endDate);
+        startDate.setHours(0, 0, 0, 0);
+        endDate.setHours(0, 0, 0, 0);
+
+        const existingAttendance = await Attendance.find({
+            business: req.auth.businessId,
+            employee: employee._id,
+            startDate: { $gte: startDate },
+            endDate: { $lte: endDate }
+        }).exec();
+        if (existingAttendance.length) {
+            const start = startDate.toDateString();
+            const end = endDate.toDateString();
+            const message = start === end
+                ? 'The attendance have been already marked for ' + start
+                : 'The attendance have been already marked for employee from ' + start + ' to the ' + end;
+            return resp.status(409).json({ message });
+        }
+
+        const attendance = new Attendance({
+            _id: new mongoose.Types.ObjectId(),
+            employee: employee._id,
+            startDate,
+            endDate,
+            startTime: req.body.startTime,
+            endTime: req.body.endTime,
+            allDay: req.body.allDay,
+            location: req.body.location,
+            notes: req.body.notes,
+            business: req.auth.businessId,
+            createdBy: req.auth.userId,
+            updatedBy: req.auth.userId
         });
+        const result = await attendance.save();
+        return resp.status(201).json({
+            message: 'Employee attendance added successfully',
+            result
+        });
+    } catch (error) {
+        return next(error);
+    }
 });
 
-router.post('/attendance/multiple', (req, resp, next) => {
-    // console.log('req.body: ', req.body);
-    let _attendance = [];
-    req.body.attendance.forEach(element => {
-        console.log
-        _attendance.push({
-            _id: new mongoose.Types.ObjectId(),
-            ...element,
-            startDate: new Date(element.startDate).setHours(0, 0, 0, 0),
-            endDate: new Date(element.endDate).setHours(0, 0, 0, 0)
-        });
-    });
-    Attendance.insertMany(_attendance)
-        .then(result => {
-            // console.log('_attendance result: ', result);
-            return resp.status(201).json({
-                message: "Employee attendace added successfully",
-                result: result
-            });
-        })
-        .catch(error => {
-            // console.log('error : ', error);
-            // 500 : Internal Sever Error. The request was not completed. The server met an unexpected condition.
-            return resp.status(500).json({
-                error: error
-            });
+router.post('/attendance/multiple', auth, async (req, resp, next) => {
+    try {
+        const entries = req.body.attendance;
+        if (!Array.isArray(entries) || !entries.length ||
+            entries.some(entry => !entry || typeof entry !== 'object' || Array.isArray(entry))) {
+            return resp.status(400).json({ message: 'Attendance entries are required.' });
+        }
+
+        const employeeIds = entries.map(entry => getEmployeeId(entry.employee));
+        if (employeeIds.some(id => !mongoose.Types.ObjectId.isValid(id))) {
+            return resp.status(400).json({ message: 'Each attendance entry requires a valid employee.' });
+        }
+
+        const uniqueEmployeeIds = Array.from(new Set(employeeIds.map(String)));
+        const employees = await Employee.find({
+            _id: { $in: uniqueEmployeeIds },
+            business: req.auth.businessId
+        }).select('_id').lean().exec();
+        if (employees.length !== uniqueEmployeeIds.length) {
+            return resp.sendStatus(404);
+        }
+
+        const employeeIdByString = new Map(
+            employees.map(employee => [String(employee._id), employee._id])
+        );
+        const attendance = entries.map(entry => {
+            const startDate = new Date(entry.startDate);
+            const endDate = new Date(entry.endDate);
+            startDate.setHours(0, 0, 0, 0);
+            endDate.setHours(0, 0, 0, 0);
+
+            return {
+                _id: new mongoose.Types.ObjectId(),
+                employee: employeeIdByString.get(String(getEmployeeId(entry.employee))),
+                startDate,
+                endDate,
+                startTime: entry.startTime,
+                endTime: entry.endTime,
+                allDay: entry.allDay,
+                location: entry.location,
+                notes: entry.notes,
+                business: req.auth.businessId,
+                createdBy: req.auth.userId,
+                updatedBy: req.auth.userId
+            };
         });
 
+        const result = await Attendance.insertMany(attendance);
+        return resp.status(201).json({
+            message: 'Employee attendance added successfully',
+            result
+        });
+    } catch (error) {
+        return next(error);
+    }
 });
 
 module.exports = router;

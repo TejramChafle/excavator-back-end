@@ -1,6 +1,7 @@
 var express = require('express');
 var mongoose = require('mongoose');
 const auth = require('../auth');
+const requireAdmin = require('../helper/require-admin');
 var router = express.Router();
 var Transaction = require('../models/Transaction');
 /**
@@ -200,7 +201,7 @@ router.put('/:id', auth, (req, resp, next) => {
  *         description: Successfully deleted
  */
 // DELETE Transaction (Hard delete. This will delete the entire transaction detail. Only application admin should be allowed to perform this action )
-router.delete('/:id', auth, (req, resp, next) => {
+router.delete('/:id', auth, requireAdmin, (req, resp, next) => {
     Transaction.findOneAndDelete({ _id: req.params.id, business: req.auth.businessId }).exec().then(transaction => {
         return resp.status(200).json(transaction);
     }).catch(error => {

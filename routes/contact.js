@@ -2,6 +2,7 @@ var express = require('express');
 var mongoose = require('mongoose');
 var Contact = require('../models/Contact');
 const auth = require('../auth');
+const requireAdmin = require('../helper/require-admin');
 var router = express.Router();
 
 
@@ -112,7 +113,7 @@ router.put('/:id', auth, (req, resp) => {
 
 
 // DELETE CONTACT (Hard delete. This will delete the entire contact detail. Only application admin should be allowed to perform this action )
-router.delete('/:id', auth, (req, resp) => {
+router.delete('/:id', auth, requireAdmin, (req, resp) => {
     Contact.findOneAndDelete({ _id: req.params.id, business: req.auth.businessId }).exec().then(contact => {
         return resp.status(200).json(contact);
     }).catch(error => {

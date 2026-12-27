@@ -2,6 +2,7 @@ const express = require('express');
 const mongoose = require('mongoose');
 const Tag = require('../models/Tag');
 const auth = require('../auth');
+const requireAdmin = require('../helper/require-admin');
 const router = express.Router();
 
 /**
@@ -185,7 +186,7 @@ router.put('/:id', auth, (req, resp, next) => {
  *         description: Successfully deleted
  */
 // DELETE TASK (Hard delete. This will delete the entire tag detail. Only application admin should be allowed to perform this action )
-router.delete('/:id', auth, (req, resp, next) => {
+router.delete('/:id', auth, requireAdmin, (req, resp, next) => {
     Tag.findOneAndDelete({ _id: req.params.id, business: req.auth.businessId }).exec().then(tag => {
         return resp.status(200).json(tag);
     }).catch(error => {

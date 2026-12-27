@@ -1,6 +1,7 @@
 const express     = require('express');
 const mongoose    = require('mongoose');
 const auth      = require('../auth');
+const requireAdmin = require('../helper/require-admin');
 const router      = express.Router();
 const Invoice     = require('../models/Invoice');
 const Transaction = require('../models/Transaction');
@@ -279,7 +280,7 @@ router.put('/:id', auth, async (req, resp, next) => {
  *         description: Successfully deleted
  */
 // DELETE Invoice (Hard delete. This will delete the entire invoice detail. Only application admin should be allowed to perform this action )
-router.delete('/:id', auth, (req, resp, next) => {
+router.delete('/:id', auth, requireAdmin, (req, resp, next) => {
     Invoice.findOneAndDelete({ _id: req.params.id, business: req.auth.businessId }).exec().then(invoice => {
         return resp.status(200).json(invoice);
     }).catch(error => {

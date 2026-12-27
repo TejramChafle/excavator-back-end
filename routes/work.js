@@ -1,6 +1,7 @@
 var express     = require('express');
 var mongoose    = require('mongoose');
 const auth      = require('../auth');
+const requireAdmin = require('../helper/require-admin');
 var router      = express.Router();
 var Work     = require('../models/Work');
 /**
@@ -205,7 +206,7 @@ router.put('/:id', auth, (req, resp, next) => {
  *         description: Successfully deleted
  */
 // DELETE Work (Hard delete. This will delete the entire work detail. Only application admin should be allowed to perform this action )
-router.delete('/:id', auth, (req, resp, next) => {
+router.delete('/:id', auth, requireAdmin, (req, resp, next) => {
     Work.findOneAndDelete({ _id: req.params.id, business: req.auth.businessId }).exec().then(work => {
         return resp.status(200).json(work);
     }).catch(error => {
